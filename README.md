@@ -1,161 +1,150 @@
 # deep-vision-classification
 
 Trabalho prático de Visão Computacional (UFJF): classificação do CIFAR-10 com
-uma CNN própria (baseline + ablações) e com transfer learning a partir de redes
-pré-treinadas no ImageNet. Entrega: 01/12/2026.
+uma CNN própria (baseline + ablações), rede própria modular e com transfer learning
+a partir de redes pré-treinadas no ImageNet. Entrega: 01/12/2026.
 
-## Estrutura
+## Estrutura do Repositório
 
 ```
+models/
+  baseline.py               # BaselineCNN, ResidualCNN e blocos de ablações
+  custom.py                 # Rede Própria (CustomCNN) modular (Residual, SE, GAP)
+  pretrained.py             # Transfer learning torchvision (ResNet, VGG, etc.)
+  factory.py                # Reconstrução de modelos a partir dos configs salvos
 src/
-  pipeline.py   # dados, modelos, treino e métricas (o código que importa)
-  plots.py      # figuras e tabelas
+  pipeline.py               # dados, laço de treino (fit), métricas e avaliação
+  plots.py                  # figuras, matriz de confusão e tabelas comparativas
 notebooks/
   01_baseline.ipynb         # CNN de referência
+  01b_rede_propria.ipynb    # Rede própria desenvolvida na pasta models/
   02_ablacoes.ipynb         # uma mudança arquitetural por run
   03_transfer.ipynb         # redes pré-treinadas x estratégias
   04_avaliacao_final.ipynb  # teste, só para as configs escolhidas na validação
-report/      # trechos do relatório em LaTeX (introdução, métodos parcial, .bib)
-artifacts/   # split_indices.npz (versionado) e pesos .pth (ignorados)
-results/     # um JSON por run + tabelas .tex
-figures/     # figuras em PDF
+artifacts/                  # split_indices.npz (versionado) e pesos .pth (ignorados)
+results/                    # um JSON por run + tabelas .tex
+figures/                    # figuras em PDF e curvas de perda/acurácia
 ```
 
-Os notebooks são finos: só definem a configuração e chamam `src/`. Não
-copiem o laço de treino para dentro deles.
+> **Separação de responsabilidades:**
+> - As **definições e hiperparâmetros de arquitetura** dos modelos ficam isolados na pasta `models/`.
+> - Os **notebooks são finos**: apenas carregam os dados, instanciam os modelos via `models/`, chamam o treino (`fit`) e geram gráficos (`plot_curves`).
+> - A lógica de treino, reprodutibilidade (sementes) e métricas fica centralizada em `src/pipeline.py`.
 
-## Como rodar: VS Code + extensão do Google Colab
+---
 
-O notebook fica aberto no seu VS Code, mas **executa num servidor do Colab com
-GPU**. Seu computador não treina nada.
+## Como Rodar
 
-### 1. Preparar o VS Code (uma vez)
+Você pode rodar tanto com sua **GPU local** (mais rápido, sem limites de sessão) quanto no **Google Colab** (se algum integrante do grupo não tiver GPU NVIDIA).
 
-1. Instale o [VS Code](https://code.visualstudio.com/) e o [Git](https://git-scm.com/).
-2. Em Extensões (`Ctrl+Shift+X`), instale:
-   - **Jupyter** (Microsoft, `ms-toolsai.jupyter`)
-   - **Google Colab** (Google, `google.colab`)
-3. Clone o repositório e abra a pasta no VS Code:
+### Opção A: Executar com GPU Local (Recomendado)
+
+O pipeline utiliza aceleração CUDA e precisão mista automática (AMP) via PyTorch.
+
+#### 1. Ativar o Ambiente com Suporte a CUDA
+
+Se você já possui o ambiente conda configurado (por exemplo, `redes_neurais`):
+```bash
+conda activate redes_neurais
+```
+
+Ou crie um ambiente e instale as dependências com suporte a CUDA:
+```bash
+# Dependências do projeto
+pip install -r requirements.txt
+```
+
+Para registrar o kernel do ambiente para uso no VS Code / Jupyter:
+```bash
+python -m ipykernel install --user --name redes_neurais --display-name "Python (redes_neurais - GPU)"
+```
+
+#### 2. Executar os Notebooks no VS Code ou Jupyter
+
+1. Abra a pasta do projeto no VS Code:
    ```bash
-   git clone https://github.com/davimoljo/deep-vision-classification.git
-   code deep-vision-classification
+   code .
+   ```
+2. Abra qualquer notebook em `notebooks/` (por exemplo, `notebooks/01_baseline.ipynb` ou `notebooks/01b_rede_propria.ipynb`).
+3. No canto superior direito, clique em **Select Kernel** → **Jupyter Kernel** → selecione **Python (redes_neurais - GPU)**.
+4. Execute as células na ordem. A primeira célula (Setup) detecta automaticamente sua GPU local e imprime o dispositivo e a VRAM disponível (ex.: `NVIDIA GeForce GTX 1060 6GB`).
+5. As saídas (`results/*.json`, `figures/*.pdf` e `artifacts/*.pth`) são salvas diretamente no repositório local.
+
+---
+
+### Opção B: Executar via VS Code + Extensão do Google Colab
+
+Caso alguém do grupo precise rodar em nuvem:
+
+1. Em Extensões do VS Code (`Ctrl+Shift+X`), instale:
+   - **Jupyter** (`ms-toolsai.jupyter`)
+   - **Google Colab** (`google.colab`)
+2. Abra o notebook desejado.
+3. Clique em **Select Kernel** → **Colab** → **New Colab Server** (escolha **GPU T4**).
+4. *(Recomendado)* Monte o Drive para persistir os pesos: `Ctrl+Shift+P` → **Colab: Mount Google Drive to Server...**.
+5. Execute as células normalmente. A célula de Setup detecta o ambiente do Colab e configura o caminho compartilhado no Drive.
+
+---
+
+## Organização dos Modelos (`models/`)
+
+A pasta `models/` isola as arquiteturas convolucionais:
+
+- **`models/baseline.py`**:
+  Define a `BaselineCNN` parametrizada e `ResidualCNN`. Utilizada em `01_baseline.ipynb` e `02_ablacoes.ipynb` para garantir testes controlados ("uma alteração por vez").
+- **`models/custom.py`**:
+  Contém a **Rede Própria (`CustomCNN`)** criada para o trabalho. Uma arquitetura modular com:
+  - Estágios hierárquicos com canais progressivos (`[32, 64, 128, 256]`)
+  - Conexões residuais com projeção 1x1 em transições de canais
+  - Módulos de atenção por canal (*Squeeze-and-Excitation* - SE) opcionais
+  - *Global Average Pooling* (GAP) para reduzir drasticamente o número de parâmetros na cabeça e evitar overfitting
+  - Dropout e Batch Normalization configuráveis
+  - Ativações configuráveis (`relu`, `gelu`, `silu`, `leaky_relu`)
+- **`models/pretrained.py`**:
+  Configura os modelos pré-treinados do torchvision (ResNet-18/50, VGG-16, DenseNet-121, MobileNet-V2, EfficientNet-B0) para as três estratégias de transfer learning (`frozen`, `partial`, `full`).
+- **`models/factory.py`**:
+  Função `build_from_config(config)` para reconstruir qualquer modelo fielmente a partir do JSON de resultados no momento da avaliação final no conjunto de teste (`04_avaliacao_final.ipynb`).
+
+### Como Customizar a Rede Própria
+
+Para experimentar novas configurações na rede própria, você pode:
+1. Editar os padrões no arquivo [`models/custom.py`](file:///home/ryan/Ufjf/deep-vision-classification/models/custom.py), ou
+2. Passar argumentos customizados diretamente em `build_custom_cnn(...)` no notebook `01b_rede_propria.ipynb`:
+   ```python
+   from models import build_custom_cnn
+
+   model = build_custom_cnn(
+       channels=[32, 64, 128, 256],
+       blocks_per_stage=2,
+       use_residual=True,
+       use_se=True,
+       dropout=0.3,
+       activation="relu"
+   )
    ```
 
-### 2. Conectar um notebook ao Colab
+---
 
-1. Abra o notebook, por exemplo `notebooks/01_baseline.ipynb`.
-2. Clique em **Select Kernel** (canto superior direito) → **Colab** →
-   **New Colab Server**.
-3. Faça login com sua conta Google quando o navegador abrir e clique em
-   **Allow**.
-4. Escolha uma máquina com **GPU (T4)**. Sem GPU o treino roda na CPU e fica
-   mais de 10x mais lento (a baseline levou ~3 h em vez de ~15 min). A célula
-   de Setup para com erro se o servidor não tiver GPU: nesse caso, use
-   **Colab: Remove Server** e crie outro escolhendo a T4.
-
-### 3. Montar o Google Drive (recomendado)
-
-Sem o Drive, os resultados e os pesos somem quando o servidor desliga, e o
-notebook 04 precisa dos pesos.
-
-1. `Ctrl+Shift+P` → **Colab: Mount Google Drive to Server...**
-2. Rode a célula que a extensão adiciona e autorize o acesso.
-3. Rode a primeira célula do notebook (Setup). Ela deve imprimir
-   `Saídas em /content/drive/MyDrive/deep-vision-classification`.
-
-Se o Drive não montar, a célula de Setup avisa. Ainda dá para rodar, mas
-baixe os resultados antes de fechar o servidor (veja o passo 5).
-
-Na primeira vez, o Setup baixa o CIFAR-10 (~15 min) e guarda uma cópia em
-`MyDrive/deep-vision-classification/data/`. Nas próximas vezes, ele copia do
-Drive em segundos.
-
-#### Pasta compartilhada do grupo (obrigatório para o notebook 04)
-
-Cada run salva na pasta `deep-vision-classification` do Drive **de quem rodou**.
-O notebook 04 procura todas as runs numa pasta só, então o grupo precisa usar a
-mesma pasta:
-
-1. Uma pessoa (a dona) cria `deep-vision-classification` no próprio Drive (ou
-   roda o Setup uma vez) e compartilha a pasta com os outros como **Editor**.
-2. Cada um dos outros vai em **Compartilhados comigo**, clica com o botão
-   direito na pasta → **Organizar → Adicionar atalho** → **Meu Drive**.
-3. Com o atalho em `Meu Drive`, o caminho no Colab fica igual para todos
-   (`/content/drive/MyDrive/deep-vision-classification`) e tudo vai para a
-   mesma pasta.
-
-Ninguém pode ter uma pasta própria com o mesmo nome em `Meu Drive`; se tiver,
-renomeie antes de adicionar o atalho.
-
-### 4. Rodar
-
-1. Execute as células na ordem. A primeira clona o repositório **do GitHub**
-   no servidor e instala as dependências.
-2. **Importante:** o servidor roda o código que está no GitHub, não o da sua
-   máquina. Se você mudou algo em `src/`, faça commit e push antes e rode a
-   célula de Setup de novo (ela dá `git pull`).
-3. Os notebooks 02 e 03 pulam runs que já têm JSON salvo. Se a sessão cair,
-   reconecte e rode de novo para continuar de onde parou.
-4. Ao terminar, encerre o servidor (`Ctrl+Shift+P` → **Colab: Remove Server**)
-   para não gastar a cota de GPU.
-
-### 5. Guardar os resultados no repositório
-
-Cada run gera `results/<run>.json` (e uma figura em `figures/`) na pasta do
-Drive `MyDrive/deep-vision-classification`.
-
-1. Baixe os JSONs do Drive para a pasta `results/` do seu clone local.
-2. Faça commit e push:
-   ```bash
-   git add results/ figures/
-   git commit -m "Resultados: <nome da run>"
-   git push
-   ```
-
-Os pesos `.pth` ficam só no Drive. Eles são grandes e estão no `.gitignore`.
-
-### Alternativa: Colab pelo navegador
-
-Em [colab.research.google.com](https://colab.research.google.com) → **GitHub** →
-`davimoljo/deep-vision-classification` → escolha o notebook. Depois
-**Ambiente de execução → Alterar o tipo → GPU T4**. A célula de Setup funciona
-do mesmo jeito e monta o Drive sozinha.
-
-## Regras do enunciado e como o código as garante
+## Regras do Enunciado e Como o Código as Garante
 
 | Regra | Onde |
 |---|---|
-| Split fixo em todos os experimentos | `build_split()` grava `artifacts/split_indices.npz` (estratificado, 45.000/5.000, seed 42), que está no git; se o arquivo existe, ele nunca é regerado |
+| Split fixo em todos os experimentos | `build_split()` grava `artifacts/split_indices.npz` (estratificado, 45.000/5.000, seed 42), versionado no git; se o arquivo existe, nunca é regerado |
 | Teste intocado até o fim | `fit()` usa só treino/validação; `evaluate_on_test()` só é chamado no notebook 04 |
 | Hiperparâmetros constantes | `DEFAULTS` em `pipeline.py`; os notebooks não os alteram dentro de um grupo de comparação |
-| Uma característica por vez | Cada ablação é um dicionário com uma única chave sobre a baseline (há um `assert` no notebook 02) |
-| Teste da melhor CNN e da melhor estratégia de cada rede pré-treinada | Seleção automática pela validação no notebook 04 |
+| Uma característica por vez | Cada ablação é um dicionário com uma única chave sobre a baseline (`assert` no notebook 02) |
+| Teste da melhor CNN e da melhor estratégia pré-treinada | Seleção automática pela validação no notebook 04 (inclui baseline, ablações e rede própria) |
 
-## Decisões pendentes do grupo
+---
 
-Os valores no código são **propostas** (marcadas com `PROPOSTA` nos
-comentários). Fechem tudo **antes do primeiro treino oficial**: mudar qualquer
-valor depois obriga a refazer as runs.
+## Saída de Cada Execução (`results/<run>.json`)
 
-| Decisão | Onde | Proposta atual | Observação |
-|---|---|---|---|
-| Arquitetura da baseline | `BaselineCNN.__init__` (padrões) | 3 blocos, 32 filtros (dobrando), kernel 3, 2 convs/bloco, BN, dropout 0.3, FC 256, flatten | O relatório precisa descrever camadas, filtros, kernels, ativações, pooling, FC, BN/Dropout e nº de parâmetros |
-| Hiperparâmetros de treino | `DEFAULTS` em `pipeline.py` | AdamW, lr 1e-3, wd 5e-4, cosine, batch 128, 30 épocas, entropia cruzada | Fixos para todas as ablações |
-| Ablações | `ABLATIONS` no notebook 02 | 14 (profundidade, filtros, kernel, convs/bloco, BN, dropout, FC, GAP, residual) | O mínimo é 3. Cada uma é um treino completo; mantenham só as que vão para a discussão |
-| Transfer learning | `ARCHS` e `TL_TRAIN` no notebook 03 | as 6 redes × frozen/partial/full; 10 épocas; batch 128 | O mínimo é 2 redes × 2 estratégias. 18 runs em 224 px provavelmente não cabem no Colab até 01/12; batch 128 em 224 px pode estourar a memória da T4 em redes grandes |
-| lr do fine-tuning completo | `TL_TRAIN` | 1e-3 (o mesmo da CNN) | 1e-3 pode destruir os pesos do ImageNet. O enunciado permite ajustar (ex.: 1e-4) desde que justificado |
-| Normalização no transfer | `get_loaders` | média/desvio do CIFAR-10 | Alternativa: estatísticas do ImageNet, que são as que as redes viram no pré-treino |
-| Treino do zero (opcional) | notebook 03 | `resnet18` sem pesos | Opcional no enunciado; custa uma run a mais |
-
-## Saída de cada run (`results/<run>.json`)
-
-Hiperparâmetros, configuração do modelo, GPU usada, histórico por época
-(perda/acurácia de treino e validação), parâmetros totais e treináveis, melhor
-`val_acc` e época, tempo de treino, tempo de inferência por imagem e, depois
-do notebook 04, `test_acc` e a matriz de confusão.
-
-## Relatório
-
-`report/` tem o texto que não depende de resultados, para colar no template
-LaTeX do professor: `introducao.tex`, `metodos_parcial.tex` (lacunas marcadas
-com `TODO GRUPO`) e `referencias.bib`.
+Cada execução salva automaticamente um arquivo JSON estruturado contendo:
+- Hiperparâmetros de treino e semente
+- Configuração completa do modelo para reprodutibilidade
+- Dispositivo utilizado (GPU local / GPU Colab)
+- Histórico por época (`train_loss`, `train_acc`, `val_loss`, `val_acc`, tempo)
+- Total de parâmetros e parâmetros treináveis
+- Melhor época e melhor acurácia de validação
+- Tempo de treino total e tempo de inferência por imagem (em ms)
+- Acurácia de teste e matriz de confusão (preenchidos no notebook 04)
