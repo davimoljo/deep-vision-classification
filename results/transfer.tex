@@ -1,0 +1,18 @@
+\begin{table}
+\caption{Comparação entre configurações}
+\label{tab:transfer}
+\begin{tabular}{lrrrrrr}
+\toprule
+ & Val acc (%) & Test acc (%) & Parâmetros (M) & Treináveis (M) & Treino (min) & Inferência (ms/img) \\
+Configuração &  &  &  &  &  &  \\
+\midrule
+tl_efficientnet_b0_frozen & 91.90 & -- & 4.02 & 0.01 & 22.78 & 3.30 \\
+tl_efficientnet_b0_full & 96.82 & -- & 4.02 & 4.02 & 68.35 & 3.12 \\
+tl_efficientnet_b0_partial & 95.68 & -- & 4.02 & 1.14 & 24.21 & 3.29 \\
+tl_resnet18_frozen & 87.72 & -- & 11.18 & 0.01 & 17.34 & 1.94 \\
+tl_resnet18_full & 95.70 & -- & 11.18 & 11.18 & 47.08 & 2.00 \\
+tl_resnet18_partial & 95.28 & -- & 11.18 & 8.40 & 22.40 & 2.02 \\
+tl_resnet18_scratch & 92.48 & -- & 11.18 & 11.18 & 47.11 & 2.01 \\
+\bottomrule
+\end{tabular}
+\end{table}
