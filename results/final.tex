@@ -1,0 +1,15 @@
+\begin{table}
+\caption{Comparação entre configurações}
+\label{tab:final}
+\begin{tabular}{lrrrrrr}
+\toprule
+ & Val acc (%) & Test acc (%) & Parâmetros (M) & Treináveis (M) & Treino (min) & Inferência (ms/img) \\
+Configuração &  &  &  &  &  &  \\
+\midrule
+baseline & 88.74 & 87.53 & 0.81 & 0.81 & 2.02 & 0.29 \\
+filtros_64 & 90.68 & 89.94 & 2.20 & 2.20 & 3.94 & 0.35 \\
+tl_efficientnet_b0_full & 96.82 & 96.85 & 4.02 & 4.02 & 68.35 & 3.12 \\
+tl_resnet18_full & 95.70 & 95.58 & 11.18 & 11.18 & 47.08 & 2.00 \\
+\bottomrule
+\end{tabular}
+\end{table}
