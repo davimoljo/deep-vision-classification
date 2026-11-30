@@ -22,7 +22,7 @@ import torch.nn as nn
 from sklearn.metrics import confusion_matrix
 from sklearn.model_selection import train_test_split
 from torch.utils.data import DataLoader, Subset
-from torchvision import datasets, models, transforms
+from torchvision import datasets, transforms
 
 # ---------------------------------------------------------------------------
 # Caminhos
@@ -197,232 +197,21 @@ def get_loaders(batch_size: int = DEFAULTS["batch_size"], img_size: int = 32,
 
 
 # ---------------------------------------------------------------------------
-# Modelos próprios
+# Modelos (isolados no pacote models/)
 # ---------------------------------------------------------------------------
-def _conv_bn_relu(in_c: int, out_c: int, k: int, use_bn: bool, relu: bool = True):
-    # Com BN logo depois, o bias da conv é redundante (BN subtrai a média).
-    layers = [nn.Conv2d(in_c, out_c, k, padding=k // 2, bias=not use_bn)]
-    if use_bn:
-        layers.append(nn.BatchNorm2d(out_c))
-    if relu:
-        layers.append(nn.ReLU(inplace=True))
-    return layers
-
-
-class ConvBlock(nn.Module):
-    """[Conv -> BN? -> ReLU] x n_convs -> MaxPool."""
-
-    def __init__(self, in_c, out_c, kernel_size, n_convs, use_bn):
-        super().__init__()
-        layers = []
-        for i in range(n_convs):
-            layers += _conv_bn_relu(in_c if i == 0 else out_c, out_c, kernel_size, use_bn)
-        self.body = nn.Sequential(*layers)
-        self.pool = nn.MaxPool2d(2)
-
-    def forward(self, x):
-        return self.pool(self.body(x))
-
-
-class ResidualBlock(nn.Module):
-    """Mesmo bloco, mas com atalho somado antes da última ReLU.
-
-    O atalho usa projeção 1x1 quando o número de canais muda (sempre que os
-    filtros dobram), porque a soma exige tensores do mesmo formato.
-    """
-
-    def __init__(self, in_c, out_c, kernel_size, n_convs, use_bn):
-        super().__init__()
-        layers = []
-        for i in range(n_convs):
-            last = i == n_convs - 1
-            # A última conv não tem ReLU: ativar depois da soma é o que permite
-            # ao bloco aprender um resíduo negativo (formulação da ResNet).
-            layers += _conv_bn_relu(in_c if i == 0 else out_c, out_c, kernel_size,
-                                    use_bn, relu=not last)
-        self.body = nn.Sequential(*layers)
-        if in_c != out_c:
-            self.shortcut = nn.Sequential(*_conv_bn_relu(in_c, out_c, 1, use_bn, relu=False))
-        else:
-            self.shortcut = nn.Identity()
-        self.relu = nn.ReLU(inplace=True)
-        self.pool = nn.MaxPool2d(2)
-
-    def forward(self, x):
-        return self.pool(self.relu(self.body(x) + self.shortcut(x)))
-
-
-class BaselineCNN(nn.Module):
-    """CNN parametrizada: cada ablação é a troca de UM argumento.
-
-    Todos os argumentos têm o valor da baseline como padrão, então
-    `BaselineCNN(use_bn=False)` é exatamente "baseline sem BN" e nada mais.
-    """
-
-    block_cls = ConvBlock
-    model_type = "baseline"
-
-    # PROPOSTA — confirmar com o grupo: os padrões abaixo SÃO a baseline.
-    # Alterá-los depois que as ablações rodarem invalida a comparação.
-    def __init__(self, blocks: int = 3, base_filters: int = 32, kernel_size: int = 3,
-                 n_convs: int = 2, use_bn: bool = True, dropout: float = 0.3,
-                 fc_dim: int | None = 256, global_pool: bool = False, img_size: int = 32):
-        super().__init__()
-        # Cada bloco reduz a resolução pela metade; além disso o mapa vira 0x0.
-        if img_size // 2**blocks < 1:
-            raise ValueError(f"{blocks} blocos reduzem {img_size}px a menos de 1px")
-        # Guardado para o JSON e para reconstruir o modelo no notebook 04.
-        self.config = dict(type=self.model_type, blocks=blocks, base_filters=base_filters,
-                           kernel_size=kernel_size, n_convs=n_convs, use_bn=use_bn,
-                           dropout=dropout, fc_dim=fc_dim, global_pool=global_pool,
-                           img_size=img_size)
-
-        stages, in_c = [], 3
-        for b in range(blocks):
-            # Dobrar filtros a cada pooling mantém o custo por camada parecido
-            # enquanto a resolução cai: troca-se informação espacial por canais.
-            out_c = base_filters * 2**b
-            stages.append(self.block_cls(in_c, out_c, kernel_size, n_convs, use_bn))
-            in_c = out_c
-        self.features = nn.Sequential(*stages)
-
-        if global_pool:
-            # GAP elimina a maior parte dos parâmetros da cabeça (que no
-            # flatten cresce com a resolução) e age como regularizador.
-            self.pool = nn.AdaptiveAvgPool2d(1)
-            feat_dim = in_c
-        else:
-            self.pool = nn.Identity()
-            feat_dim = in_c * (img_size // 2**blocks) ** 2
-
-        # Dropout só na cabeça: é onde está a maior parte dos parâmetros e o
-        # risco de overfitting; nas convs o BN já regulariza.
-        if fc_dim:
-            head = [nn.Dropout(dropout), nn.Linear(feat_dim, fc_dim), nn.ReLU(inplace=True),
-                    nn.Dropout(dropout), nn.Linear(fc_dim, NUM_CLASSES)]
-        else:
-            head = [nn.Dropout(dropout), nn.Linear(feat_dim, NUM_CLASSES)]
-        self.classifier = nn.Sequential(nn.Flatten(), *head)
-
-    def forward(self, x):
-        return self.classifier(self.pool(self.features(x)))
-
-
-class ResidualCNN(BaselineCNN):
-    """Mesma interface da BaselineCNN, trocando só o tipo de bloco.
-
-    Herdar garante que "residual vs. não residual" seja a única diferença
-    entre as duas: cabeça, filtros e pooling são o mesmo código.
-    """
-
-    block_cls = ResidualBlock
-    model_type = "residual"
-
-
-def build_cnn(residual: bool = False, **kwargs) -> BaselineCNN:
-    """Permite tratar "residual" como mais um argumento de ablação."""
-    return (ResidualCNN if residual else BaselineCNN)(**kwargs)
-
-
-# ---------------------------------------------------------------------------
-# Transfer learning
-# ---------------------------------------------------------------------------
-def _replace_head(model, name):
-    """Troca a última camada por uma de 10 saídas e devolve essa camada."""
-    if name.startswith("resnet"):
-        model.fc = nn.Linear(model.fc.in_features, NUM_CLASSES)
-        return model.fc
-    if name == "densenet121":
-        model.classifier = nn.Linear(model.classifier.in_features, NUM_CLASSES)
-        return model.classifier
-    # vgg16 (classifier[6]), mobilenet_v2 e efficientnet_b0 (classifier[1])
-    idx = len(model.classifier) - 1
-    model.classifier[idx] = nn.Linear(model.classifier[idx].in_features, NUM_CLASSES)
-    return model.classifier[idx]
-
-
-# Partes descongeladas na estratégia "partial": o último estágio de cada rede
-# mais o classificador inteiro. Os estágios finais codificam características
-# específicas do ImageNet (partes de objetos), as que mais precisam se adaptar;
-# os iniciais (bordas, texturas) são genéricos e podem ficar fixos.
-_PARTIAL = {
-    "resnet18": lambda m: [m.layer4, m.fc],
-    "resnet50": lambda m: [m.layer4, m.fc],
-    "vgg16": lambda m: [m.features[24:], m.classifier],  # último bloco conv5
-    "densenet121": lambda m: [m.features.denseblock4, m.features.norm5, m.classifier],
-    "mobilenet_v2": lambda m: [m.features[-3:], m.classifier],
-    "efficientnet_b0": lambda m: [m.features[-2:], m.classifier],
-}
-
-_ARCHS = {
-    "resnet18": (models.resnet18, models.ResNet18_Weights.DEFAULT),
-    "resnet50": (models.resnet50, models.ResNet50_Weights.DEFAULT),
-    "vgg16": (models.vgg16, models.VGG16_Weights.DEFAULT),
-    "densenet121": (models.densenet121, models.DenseNet121_Weights.DEFAULT),
-    "mobilenet_v2": (models.mobilenet_v2, models.MobileNet_V2_Weights.DEFAULT),
-    "efficientnet_b0": (models.efficientnet_b0, models.EfficientNet_B0_Weights.DEFAULT),
-}
-STRATEGIES = ("frozen", "partial", "full")
-
-
-def build_pretrained(name: str, strategy: str = "full", pretrained: bool = True) -> nn.Module:
-    """Rede do torchvision com pesos do ImageNet e cabeça de 10 classes.
-
-    frozen  = só a nova camada final treina (mede o quanto as features do
-              ImageNet já separam o CIFAR-10 sem adaptação);
-    partial = último estágio + classificador;
-    full    = fine-tuning completo.
-    """
-    if name not in _ARCHS:
-        raise ValueError(f"arquitetura desconhecida: {name}; opções: {list(_ARCHS)}")
-    if strategy not in STRATEGIES:
-        raise ValueError(f"estratégia desconhecida: {strategy}; opções: {STRATEGIES}")
-    if not pretrained and strategy != "full":
-        warnings.warn("pretrained=False com backbone congelado treina sobre pesos aleatórios")
-
-    builder, weights = _ARCHS[name]
-    model = builder(weights=weights if pretrained else None)
-    head = _replace_head(model, name)
-
-    if strategy != "full":
-        for p in model.parameters():
-            p.requires_grad = False
-        trainable = [head] if strategy == "frozen" else _PARTIAL[name](model)
-        for module in trainable:
-            for p in module.parameters():
-                p.requires_grad = True
-
-    model.config = dict(type="pretrained", arch=name, strategy=strategy, pretrained=pretrained)
-    return model
-
-
-def build_from_config(config: dict) -> nn.Module:
-    """Reconstrói o modelo a partir do bloco "model" de um JSON de resultado."""
-    cfg = dict(config)
-    kind = cfg.pop("type")
-    if kind == "pretrained":
-        return build_pretrained(cfg["arch"], cfg["strategy"], cfg["pretrained"])
-    return build_cnn(residual=(kind == "residual"), **cfg)
-
-
-def count_parameters(model: nn.Module) -> tuple[int, int]:
-    """(total, treináveis). Os dois importam: em "frozen" o modelo é grande,
-    mas o custo de treino é proporcional só aos treináveis."""
-    total = sum(p.numel() for p in model.parameters())
-    trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
-    return total, trainable
-
-
-def _freeze_frozen_batchnorm(model: nn.Module) -> None:
-    # requires_grad=False não impede o BN de atualizar running_mean/var em
-    # modo train(). Sem isto, a estratégia "frozen" alteraria o backbone
-    # mesmo sem gradiente, e deixaria de ser um backbone congelado.
-    for m in model.modules():
-        if isinstance(m, nn.modules.batchnorm._BatchNorm):
-            params = list(m.parameters())
-            if params and not any(p.requires_grad for p in params):
-                m.eval()
-
+from models import (
+    ARCHS,
+    STRATEGIES,
+    BaselineCNN,
+    ConvBlock,
+    ResidualBlock,
+    ResidualCNN,
+    _freeze_frozen_batchnorm,
+    build_cnn,
+    build_from_config,
+    build_pretrained,
+    count_parameters,
+)
 
 # ---------------------------------------------------------------------------
 # Treino e avaliação
