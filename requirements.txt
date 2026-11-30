@@ -5,3 +5,4 @@ scikit-learn
 pandas
 matplotlib
 jinja2  # usado por DataFrame.to_latex
+ipykernel  # permite usar o .venv como kernel no VS Code / Jupyter
