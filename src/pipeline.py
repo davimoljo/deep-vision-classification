@@ -1,4 +1,6 @@
-"""Pipeline de experimentos: dados, modelos, treino e métricas.
+"""Pipeline de experimentos: dados, treino, avaliação e métricas.
+
+As arquiteturas ficam no pacote models/; este módulo só as reexporta.
 
 Todos os notebooks importam daqui. A ideia é que um experimento seja apenas
 uma configuração; qualquer lógica de treino escrita nos notebooks seria uma
@@ -33,9 +35,8 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data"
 SPLIT_PATH = ROOT / "artifacts" / "split_indices.npz"
 
-# Saídas (pesos, JSONs, figuras) podem ir para outro lugar via OUTPUT_ROOT.
-# No Colab isso aponta para o Google Drive; sem isso, os pesos das melhores
-# épocas somem quando a sessão cai e o notebook 04 não teria o que avaliar.
+# Saídas (pesos, JSONs, figuras) ficam no repositório; OUTPUT_ROOT permite
+# mandá-las para outro disco sem mudar o código.
 OUTPUT_ROOT = Path(os.environ.get("OUTPUT_ROOT", ROOT))
 CHECKPOINT_DIR = OUTPUT_ROOT / "artifacts"
 RESULTS_DIR = OUTPUT_ROOT / "results"
@@ -55,8 +56,8 @@ VAL_SIZE = 5_000
 # Hiperparâmetros de treino compartilhados. O enunciado exige que eles fiquem
 # constantes entre configurações comparadas; centralizar aqui evita que um
 # notebook mude o lr "só para testar" e contamine a comparação.
-# PROPOSTA — confirmar com o grupo antes do primeiro treino oficial: depois
-# disso, mudar qualquer valor obriga a refazer todas as runs já feitas.
+# Valores fixados antes dos experimentos comparativos: mudar qualquer um
+# invalida a comparação com as runs já feitas.
 DEFAULTS = {
     "epochs": 30,
     "batch_size": 128,
@@ -96,6 +97,8 @@ def _seed_worker(_worker_id: int) -> None:
     random.seed(worker_seed)
 
 
+# Semeia já no import para que a inicialização dos pesos, feita antes de
+# fit(), também seja reprodutível.
 set_seed()
 
 
@@ -152,8 +155,8 @@ def _build_transforms(img_size: int, augment: bool):
 
 
 def _default_workers() -> int:
-    # No Windows/Jupyter, workers com spawn costumam travar; no Colab (Linux,
-    # 2 vCPUs) 2 workers já mantêm a GPU ocupada.
+    # No Windows, workers do DataLoader dentro do Jupyter costumam travar
+    # (processos criados por spawn); por isso 0. Em Linux, até 4 workers.
     if sys.platform.startswith("win"):
         return 0
     return min(4, os.cpu_count() or 1)
@@ -300,7 +303,7 @@ def load_result(run_name: str) -> dict:
 
 
 def result_exists(run_name: str) -> bool:
-    """Útil no Colab: permite retomar uma lista de runs após a sessão cair."""
+    """Permite pular runs já feitas (notebook 03) e retomar uma lista de treinos interrompida."""
     return _result_path(run_name).exists()
 
 
@@ -323,8 +326,8 @@ def fit(model: nn.Module, loaders: dict, run_name: str,
     """Treina, mantém a melhor época pela VALIDAÇÃO e salva o JSON da run.
 
     Ao final o modelo devolvido está com os pesos da melhor época, não da
-    última: com o cosine o último epoch costuma ser bom, mas em configurações
-    que sofrem overfitting (ex.: sem dropout) a última pode ser bem pior.
+    última: com o cosine a última época costuma ser boa, mas em configurações
+    que começam a sofrer overfitting ela pode ser pior que a melhor.
     """
     # Re-semear aqui faz a ordem dos batches não depender de quantas runs
     # vieram antes no mesmo notebook.
@@ -333,8 +336,8 @@ def fit(model: nn.Module, loaders: dict, run_name: str,
     model = model.to(device)
     use_amp = device.type == "cuda"
 
-    # Só parâmetros treináveis vão para o otimizador; os congelados ainda
-    # sofreriam weight decay no AdamW se estivessem lá.
+    # Só os parâmetros treináveis vão para o otimizador: deixa explícito o
+    # que cada estratégia de transfer learning de fato treina.
     params = [p for p in model.parameters() if p.requires_grad]
     opt = _make_optimizer(optimizer, params, lr, weight_decay)
     sched = _make_scheduler(scheduler, opt, epochs)
@@ -355,8 +358,8 @@ def fit(model: nn.Module, loaders: dict, run_name: str,
         for x, y in loaders["train"]:
             x, y = x.to(device, non_blocking=True), y.to(device, non_blocking=True)
             opt.zero_grad(set_to_none=True)
-            # AMP quase dobra a vazão nas GPUs do Colab (T4) sem efeito
-            # relevante na acurácia; isso é o que torna o transfer em 224px viável.
+            # Precisão mista (AMP) reduz memória e tempo sem efeito relevante na
+            # acurácia; foi o que fez o transfer em 224 px caber nos 4 GB da RTX 3050.
             with torch.autocast(device_type=device.type, enabled=use_amp):
                 out = model(x)
                 loss = criterion(out, y)

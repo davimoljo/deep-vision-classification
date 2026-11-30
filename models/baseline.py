@@ -40,8 +40,9 @@ class ConvBlock(nn.Module):
 class ResidualBlock(nn.Module):
     """Mesmo bloco, mas com atalho somado antes da última ReLU.
 
-    O atalho usa projeção 1x1 quando o número de canais muda (sempre que os
-    filtros dobram), porque a soma exige tensores do mesmo formato.
+    O atalho usa projeção 1x1 quando o número de canais muda, porque a soma
+    exige tensores do mesmo formato. Nesta rede os canais mudam em todos os
+    blocos (3→32→64→128), então o atalho é sempre a projeção 1x1.
     """
 
     def __init__(self, in_c: int, out_c: int, kernel_size: int, n_convs: int, use_bn: bool):
