@@ -4,15 +4,15 @@
 
 **A CNN built from scratch vs. ImageNet transfer learning on CIFAR-10, compared under the same rules in PyTorch.**
 
-<a href="README.md"><img src="https://img.shields.io/badge/Read%20in-English-1F6FEB?style=for-the-badge" alt="Read in English"></a>
-<a href="README.pt-BR.md"><img src="https://img.shields.io/badge/Ler%20em-Portugu%C3%AAs-2DA44E?style=for-the-badge" alt="Ler em Português"></a>
+<a href="README.md"><img src="assets/lang-en.svg" height="40" alt="Read in English"></a>&nbsp;
+<a href="README.pt-BR.md"><img src="assets/lang-pt-br.svg" height="40" alt="Ler em Português"></a>
 
 <br/><br/>
 
-<img src="https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python">
-<img src="https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white" alt="PyTorch">
-<img src="https://img.shields.io/badge/CUDA-76B900?style=for-the-badge&logo=nvidia&logoColor=white" alt="CUDA">
-<img src="https://img.shields.io/badge/Jupyter-F37626?style=for-the-badge&logo=jupyter&logoColor=white" alt="Jupyter">
+<a href="https://www.python.org/"><img src="https://skillicons.dev/icons?i=python" height="48" alt="Python" title="Python"></a>&nbsp;
+<a href="https://pytorch.org/"><img src="https://skillicons.dev/icons?i=pytorch" height="48" alt="PyTorch" title="PyTorch"></a>&nbsp;
+<a href="https://developer.nvidia.com/cuda-zone"><img src="https://cdn.simpleicons.org/nvidia/76B900" height="48" alt="CUDA" title="CUDA"></a>&nbsp;
+<a href="https://jupyter.org/"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/jupyter/jupyter-original.svg" height="48" alt="Jupyter" title="Jupyter"></a>
 
 </div>
 

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="184" height="40" viewBox="0 0 184 40" role="img" aria-label="Ler em Português">
+  <title>Ler em Português</title>
+  <defs><clipPath id="c"><rect x="14" y="11" width="26" height="18" rx="3"/></clipPath></defs>
+  <rect x="0.5" y="0.5" width="183" height="39" rx="10" fill="#242938" stroke="#3d4663"/>
+  <g clip-path="url(#c)"><rect x="14" y="11" width="26" height="18" fill="#009c3b"/><path d="M27 13 37.5 20 27 27 16.5 20Z" fill="#ffdf00"/><circle cx="27" cy="20" r="3.8" fill="#002776"/><path d="M23.4 19.2q3.8-.8 7.2 1.8" stroke="#fff" stroke-width=".9" fill="none"/></g>
+  <text x="50" y="25" fill="#ffffff" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600">Ler em Português</text>
+</svg>
