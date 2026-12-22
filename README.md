@@ -1,161 +1,194 @@
-# deep-vision-classification
+<div align="center">
 
-Trabalho prático de Visão Computacional (UFJF): classificação do CIFAR-10 com
-uma CNN de referência (baseline + variações arquiteturais) e com transfer learning
-a partir de redes pré-treinadas no ImageNet. Entrega: 01/12/2026.
+# 🧠 Deep Vision Classification
 
-## Estrutura do Repositório
+**A CNN built from scratch vs. ImageNet transfer learning on CIFAR-10, compared under the same rules in PyTorch.**
 
-```
-models/
-  baseline.py               # BaselineCNN, ResidualCNN e blocos de variações
-  pretrained.py             # Transfer learning (torchvision): ResNet18 e EfficientNet-B0 no trabalho
-  factory.py                # Reconstrução de modelos a partir dos configs salvos
-src/
-  pipeline.py               # dados, laço de treino (fit), métricas e avaliação
-  plots.py                  # figuras, matriz de confusão e tabelas comparativas
-notebooks/
-  01_baseline.ipynb                 # CNN de referência
-  02a_blocos_residuais.ipynb        # Variação 1: blocos residuais ao invés de convolucionais
-  02b_filtros_64.ipynb              # Variação 2: 64 filtros iniciais ao invés de 32
-  02c_global_average_pooling.ipynb  # Variação 3: Global Average Pooling (GAP) ao invés de Flatten
-  03_transfer.ipynb                 # ResNet18 e EfficientNet-B0 x 3 estratégias + ResNet18 do zero
-  04_avaliacao_final.ipynb          # teste, só para as configs escolhidas na validação
-artifacts/                  # split_indices.npz (versionado) e pesos .pth (ignorados)
-results/                    # um JSON por run + tabelas .tex
-figures/                    # figuras em PDF e curvas de perda/acurácia
-```
+<a href="README.md"><img src="https://img.shields.io/badge/Read%20in-English-1F6FEB?style=for-the-badge" alt="Read in English"></a>
+<a href="README.pt-BR.md"><img src="https://img.shields.io/badge/Ler%20em-Portugu%C3%AAs-2DA44E?style=for-the-badge" alt="Ler em Português"></a>
 
-> **Separação de responsabilidades:**
-> - As **definições e hiperparâmetros de arquitetura** dos modelos ficam isolados na pasta `models/`.
-> - Os **notebooks são finos**: apenas carregam os dados, instanciam os modelos via `models/`, chamam o treino (`fit`) e geram gráficos (`plot_curves`).
-> - A lógica de treino, reprodutibilidade (sementes) e métricas fica centralizada em `src/pipeline.py`.
+<br/><br/>
+
+<img src="https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python">
+<img src="https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white" alt="PyTorch">
+<img src="https://img.shields.io/badge/scikit--learn-F7931E?style=for-the-badge&logo=scikitlearn&logoColor=white" alt="scikit-learn">
+<img src="https://img.shields.io/badge/Jupyter-F37626?style=for-the-badge&logo=jupyter&logoColor=white" alt="Jupyter">
+
+</div>
 
 ---
 
-## Como Rodar
+## 📖 About
 
-Você pode rodar tanto com sua **GPU local** (mais rápido, sem limites de sessão) quanto no **Google Colab** (se algum integrante do grupo não tiver GPU NVIDIA).
+**Deep Vision Classification** answers a simple question: how far can a small CNN built from scratch go, and how much does transfer learning really add?
 
-### Opção A: Executar com GPU Local (Recomendado)
+To find out, it trains **11 models** on CIFAR-10: a custom CNN with three variations, and ResNet18 and EfficientNet-B0 pre-trained on ImageNet, each with three fine-tuning strategies. Every run shares the same **data split**, **seed** and **optimizer**, so differences in accuracy can be attributed to the model.
 
-O pipeline utiliza aceleração CUDA e precisão mista automática (AMP) via PyTorch.
+## ✨ Highlights
 
-#### 1. Ativar o Ambiente com Suporte a CUDA
+- 🏆 **96.85% test accuracy** with EfficientNet-B0 and full fine-tuning.
+- 🧱 **Custom CNN from scratch**: 89.94% on the test set after about 4 minutes of training.
+- 🔬 **Controlled experiments**: each CNN variation changes a single part of the architecture.
+- ❄️ **Three transfer learning strategies**: `frozen`, `partial` and `full`.
+- 🔒 **Isolated test set**: used only once the models have been chosen on validation.
+- 📊 **Traceable results**: every run saves its configuration, history, timings and metrics as JSON.
+- 💻 **Laptop friendly**: everything was trained on an RTX 3050 with 4 GB of VRAM.
 
-Se você já possui o ambiente conda configurado (por exemplo, `redes_neurais`):
-```bash
-conda activate redes_neurais
+## 🏆 Results
+
+| Model | Validation | Test | Parameters | Training | Inference |
+|-------|:---:|:---:|:---:|:---:|:---:|
+| 🥇 **EfficientNet-B0**, full fine-tuning | 96.82% | **96.85%** | 4.02 M | 68.3 min | 3.12 ms/img |
+| 🥈 **ResNet18**, full fine-tuning | 95.70% | **95.58%** | 11.18 M | 47.1 min | 2.00 ms/img |
+| 🥉 **Custom CNN**, 64 filters | 90.68% | **89.94%** | 2.20 M | 3.9 min | 0.35 ms/img |
+| **Custom CNN**, baseline | 88.74% | **87.53%** | 0.81 M | 2.0 min | 0.29 ms/img |
+
+Only the baseline and the winners on validation went to the test set. Validation accuracy for all 11 runs:
+
+<div align="center">
+<img src="assets/accuracy_by_model.png" alt="Validation accuracy of all 11 models" width="800">
+</div>
+
+### 💡 What we learned
+
+- **Fine-tuning pays off.** Training more layers increased accuracy in both pre-trained networks. With a frozen backbone, ResNet18 (87.72%) fell below the baseline CNN (88.74%).
+- **Pre-training matters.** The same ResNet18 reached 95.70% with ImageNet weights and 92.48% without them.
+- **Width beat residual blocks.** Doubling the filters added 1.9 points to the custom CNN; residual blocks added only 0.1.
+- **Small is cheap.** The 64-filter CNN trains about 17 times faster than EfficientNet-B0 and lands 6.9 points behind on the test set.
+
+<details>
+<summary>🔍 <b>Confusion matrix of the best model</b></summary>
+
+<br/>
+
+The most common mistake is between cats and dogs: 3.9% of cats were classified as dogs.
+
+<div align="center">
+<img src="assets/confusion_matrix.png" alt="Confusion matrix of EfficientNet-B0 on the test set" width="650">
+</div>
+
+</details>
+
+## 🏗️ Architecture
+
+```mermaid
+flowchart TD
+    D[("CIFAR-10<br/>60,000 images")] --> S["Fixed split<br/><code>src/pipeline.py</code>"]
+    S -->|"45,000 train / 5,000 validation"| C["🧱 Custom CNN, 32 px<br/><code>models/baseline.py</code>"]
+    S -->|"45,000 train / 5,000 validation"| T["❄️ Pre-trained networks, 224 px<br/><code>models/pretrained.py</code>"]
+    C --> R["Results per run<br/><code>results/*.json</code>"]
+    T --> R
+    R --> B["Best models on validation"]
+    B --> E["🏆 Final evaluation<br/><code>04_avaliacao_final.ipynb</code>"]
+    S -->|"10,000 test images"| E
 ```
 
-Ou crie um ambiente e instale as dependências com suporte a CUDA:
+**The baseline CNN** stacks three convolutional blocks, each with two 3×3 convolutions, batch normalization, ReLU and max pooling:
+
+```
+┌─────────┐   ┌──────────┐   ┌──────────┐   ┌──────────┐   ┌────────┐   ┌────────────┐
+│  Image  │   │ Block 1  │   │ Block 2  │   │ Block 3  │   │ Dense  │   │   Output   │
+│ 32×32×3 │ → │ 16×16×32 │ → │  8×8×64  │ → │ 4×4×128  │ → │  256   │ → │ 10 classes │
+└─────────┘   └──────────┘   └──────────┘   └──────────┘   └────────┘   └────────────┘
+```
+
+## 🧪 Experiments
+
+**Custom CNN**: one change at a time.
+
+| Variation | Change from the baseline | Validation | Parameters |
+|-----------|--------------------------|:---:|:---:|
+| Baseline | 3 blocks, 32 initial filters | 88.74% | 0.81 M |
+| Residual blocks | Shortcut added to each block | 88.88% | 0.83 M |
+| ⭐ 64 filters | Twice the filters in every block | **90.68%** | 2.20 M |
+| Global average pooling | Replaces flatten before the classifier | 87.52% | 0.32 M |
+
+**Transfer learning**: validation accuracy by strategy.
+
+| Strategy | What is trained | ResNet18 | EfficientNet-B0 |
+|----------|-----------------|:---:|:---:|
+| `frozen` | Only the new classifier | 87.72% | 91.90% |
+| `partial` | Last stage and classifier | 95.28% | 95.68% |
+| ⭐ `full` | The whole network | **95.70%** | **96.82%** |
+| From scratch | The whole network, no ImageNet weights | 92.48% | not tested |
+
+**Training setup**: the same for every run, except batch size.
+
+| Setting | Value |
+|---------|-------|
+| Epochs | 30 |
+| Optimizer | AdamW, learning rate `1e-3`, weight decay `5e-4` |
+| Scheduler | Cosine |
+| Batch size | 128 for the custom CNN, 64 for the 224 px networks |
+| Split | 45,000 train / 5,000 validation, stratified, seed `42` |
+
+> 💡 The 224 px networks use batch 64 because full fine-tuning of EfficientNet-B0 with batch 128 did not fit in 4 GB of VRAM.
+
+## 🚀 Getting started
+
+### Prerequisites
+
+- Python (the results here used 3.12)
+- An NVIDIA GPU with CUDA, or a free GPU on [Google Colab](#-no-gpu-use-google-colab)
+
+### Install
+
 ```bash
-# Dependências do projeto
+git clone https://github.com/davimoljo/deep-vision-classification.git
+cd deep-vision-classification
+
+python -m venv .venv
+source .venv/bin/activate      # Windows (PowerShell): .venv\Scripts\Activate.ps1
+```
+
+To train on a GPU, first install PyTorch with CUDA using the command given at [pytorch.org](https://pytorch.org/get-started/locally/). On Windows, the default `pip` install is CPU-only. Then:
+
+```bash
 pip install -r requirements.txt
 ```
 
-Para registrar o kernel do ambiente para uso no VS Code / Jupyter:
-```bash
-python -m ipykernel install --user --name redes_neurais --display-name "Python (redes_neurais - GPU)"
+### Run
+
+Open the folder in VS Code or Jupyter, select the `.venv` kernel and run the notebooks in order, one at a time:
+
+| # | Notebook | What it does | Time on an RTX 3050 |
+|---|----------|--------------|---------------------|
+| 1 | `01_baseline.ipynb` | Trains the baseline CNN | ~2 min |
+| 2 | `02a_blocos_residuais.ipynb` | Variation: residual blocks | ~2 min |
+| 3 | `02b_filtros_64.ipynb` | Variation: 64 filters | ~4 min |
+| 4 | `02c_global_average_pooling.ipynb` | Variation: global average pooling | ~2 min |
+| 5 | `03_transfer.ipynb` | Trains ResNet18 and EfficientNet-B0 | ~4.2 h |
+| 6 | `04_avaliacao_final.ipynb` | Evaluates the best models on the test set | a few minutes |
+
+CIFAR-10 (about 170 MB) is downloaded on the first run.
+
+> ⚠️ Trained weights are not in the repository, and notebook 04 needs them. Notebook 03 skips runs that already have saved results, so delete the `results/tl_*.json` files before running it to train the models again.
+
+### 🌐 No GPU? Use Google Colab
+
+Open a notebook in [Colab](https://colab.research.google.com/github/davimoljo/deep-vision-classification) and choose a T4 GPU runtime. The first cell clones the repository, installs the dependencies and asks for Google Drive access to save results and weights.
+
+## 📁 Project structure
+
+```
+deep-vision-classification/
+├── models/       ⭐ custom CNN, pre-trained networks and model factory
+├── src/          data pipeline, training, evaluation and plots
+├── notebooks/    experiments, from the baseline to the final evaluation
+├── results/      metrics of each run (JSON) and tables (LaTeX)
+├── figures/      training curves and confusion matrices (PDF)
+├── artifacts/    data split and trained weights (weights not in Git)
+└── assets/       images used in this README
 ```
 
-#### 2. Executar os Notebooks no VS Code ou Jupyter
+Code comments and notebooks are written in Portuguese.
 
-1. Abra a pasta do projeto no VS Code:
-   ```bash
-   code .
-   ```
-2. Abra qualquer notebook em `notebooks/` (por exemplo, `notebooks/01_baseline.ipynb`).
-3. No canto superior direito, clique em **Select Kernel** → **Jupyter Kernel** → selecione **Python (redes_neurais - GPU)**.
-4. Execute as células na ordem. A primeira célula (Setup) detecta automaticamente sua GPU local e imprime o dispositivo e a VRAM disponível (ex.: `NVIDIA GeForce RTX 3050 Laptop GPU`, 3.68 GB).
-5. As saídas (`results/*.json`, `figures/*.pdf` e `artifacts/*.pth`) são salvas diretamente no repositório local.
+## 👥 Authors
 
-#### 3. Ordem de execução e reprodução
+**Davi Moljo Domingues**: [@davimoljo](https://github.com/davimoljo) · **Ryan Alvim**: [@RyanPAlvim](https://github.com/RyanPAlvim) · **Gustavo Bersan**: [@Bersan121](https://github.com/Bersan121) · **Murilo**: [@Murilo19Dz9](https://github.com/Murilo19Dz9)
 
-Os notebooks devem ser executados nesta ordem, **na mesma máquina**:
+<div align="center">
 
-```
-01_baseline → 02a / 02b / 02c (qualquer ordem) → 03_transfer → 04_avaliacao_final
-```
+⭐ If you found this project interesting, consider giving it a star!
 
-- O CIFAR-10 é baixado automaticamente para `data/` (~170 MB) na primeira execução.
-- Os pesos (`artifacts/*.pth`) **não são versionados** (`.gitignore`). O notebook 04 carrega os pesos da melhor época de cada modelo selecionado, então só funciona depois de os notebooks 01–03 terem sido executados na mesma máquina. Os JSONs em `results/` (versionados) trazem todas as métricas, históricos e configurações, inclusive para quem não for retreinar.
-- Runs que já têm JSON em `results/` são puladas no notebook 03; para refazer uma run, apague o JSON correspondente.
-- Execute um notebook por vez: os tempos de treino e de inferência registrados nos JSONs são usados na comparação de custo computacional.
-
-**Hardware e tempos dos resultados versionados** (todas as runs na mesma máquina):
-
-| Item | Valor |
-|---|---|
-| GPU | NVIDIA GeForce RTX 3050 Laptop GPU (4 GB de VRAM) |
-| Software | Python 3.12, PyTorch com CUDA, precisão mista (AMP) |
-| CNN própria (01, 02a–c), 32 px | 1,8 a 3,9 min por run (30 épocas) |
-| Transfer learning (03), 224 px | 17 a 68 min por run; ~4,2 h de treino para as 7 runs |
-| Avaliação no teste (04) | poucos minutos (só inferência) |
-
----
-
-### Opção B: Executar via VS Code + Extensão do Google Colab
-
-Caso alguém do grupo precise rodar em nuvem:
-
-1. Em Extensões do VS Code (`Ctrl+Shift+X`), instale:
-   - **Jupyter** (`ms-toolsai.jupyter`)
-   - **Google Colab** (`google.colab`)
-2. Abra o notebook desejado.
-3. Clique em **Select Kernel** → **Colab** → **New Colab Server** (escolha **GPU T4**).
-4. *(Recomendado)* Monte o Drive para persistir os pesos: `Ctrl+Shift+P` → **Colab: Mount Google Drive to Server...**.
-5. Execute as células normalmente. A célula de Setup detecta o ambiente do Colab e configura o caminho compartilhado no Drive.
-
----
-
-## Organização dos Modelos (`models/`)
-
-A pasta `models/` isola as arquiteturas convolucionais:
-
-- **`models/baseline.py`**:
-  Define a `BaselineCNN` parametrizada e `ResidualCNN`. Utilizada em `01_baseline.ipynb` e nos notebooks de variações (`02a_blocos_residuais.ipynb`, `02b_filtros_64.ipynb`, `02c_global_average_pooling.ipynb`) para garantir testes controlados ("uma alteração por vez").
-- **`models/pretrained.py`**:
-  Configura os modelos pré-treinados no ImageNet (torchvision) para as três estratégias de transfer learning: `frozen` (só o classificador é treinado), `partial` (último estágio convolucional + classificador) e `full` (rede inteira). O módulo suporta seis arquiteturas (ResNet-18/50, VGG-16, DenseNet-121, MobileNet-V2, EfficientNet-B0), mas **o trabalho usa apenas ResNet18 e EfficientNet-B0**, definidas em `ARCHS` no notebook 03. O notebook também treina a ResNet18 sem pesos pré-treinados (`tl_resnet18_scratch`) para isolar o efeito do ImageNet.
-- **`models/factory.py`**:
-  Função `build_from_config(config)` para reconstruir qualquer modelo fielmente a partir do JSON de resultados no momento da avaliação final no conjunto de teste (`04_avaliacao_final.ipynb`).
-
----
-
-## Regras do Enunciado e Como o Código as Garante
-
-| Regra | Onde |
-|---|---|
-| Split fixo em todos os experimentos | `build_split()` grava `artifacts/split_indices.npz` (estratificado, 45.000/5.000, seed 42), versionado no git; se o arquivo existe, nunca é regerado |
-| Teste intocado até o fim | `fit()` usa só treino/validação; `evaluate_on_test()` só é chamado no notebook 04 |
-| Hiperparâmetros constantes | `DEFAULTS` em `pipeline.py` (30 épocas, batch 128, AdamW, lr 1e-3, weight decay 5e-4, scheduler cosine), usado em todas as runs. **Exceção documentada:** no transfer learning (notebook 03) o batch é 64 (`BATCH_TL`), porque com batch 128 em 224 px o fine-tuning completo da EfficientNet-B0 não coube nos 4 GB da RTX 3050; o valor é o mesmo para todas as redes e estratégias do transfer, mantendo a comparação entre elas justa |
-| Resolução de entrada | 32 px na CNN própria; 224 px nas redes pré-treinadas, a resolução em que foram pré-treinadas no ImageNet |
-| Uma característica por vez | Cada variação (notebooks 02a, 02b, 02c) altera exatamente um argumento sobre a baseline |
-| Teste da melhor CNN e da melhor estratégia de cada arquitetura pré-treinada | Seleção automática pela validação no notebook 04: a melhor entre baseline e variações (02a–c) e a melhor estratégia de **cada** rede pré-treinada (ResNet18 e EfficientNet-B0); a baseline é testada também, como referência. A run treinada do zero não concorre |
-
----
-
-## Saída de Cada Execução (`results/<run>.json`)
-
-Cada execução salva automaticamente um arquivo JSON estruturado contendo:
-- Hiperparâmetros de treino e semente
-- Configuração completa do modelo para reprodutibilidade
-- Dispositivo utilizado (GPU local / GPU Colab)
-- Histórico por época (`train_loss`, `train_acc`, `val_loss`, `val_acc`, tempo)
-- Total de parâmetros e parâmetros treináveis
-- Melhor época e melhor acurácia de validação
-- Tempo de treino total e tempo de inferência por imagem (em ms)
-- Acurácia de teste e matriz de confusão (preenchidos no notebook 04)
-
----
-
-## Resultados Finais (conjunto de teste)
-
-Configurações escolhidas pela acurácia de validação (notebook 04). Tabela completa em `results/final.tex` e matrizes de confusão em `figures/confusao_*.pdf`.
-
-| Modelo | Validação | Teste | Parâmetros | Tempo de treino |
-|---|---|---|---|---|
-| EfficientNet-B0 (`full`) | 96,82% | **96,85%** | 4,0 M | 68,3 min |
-| ResNet18 (`full`) | 95,70% | **95,58%** | 11,2 M | 47,1 min |
-| CNN própria: 64 filtros (`filtros_64`) | 90,68% | **89,94%** | 2,2 M | 3,9 min |
-| Baseline (referência) | 88,74% | **87,53%** | 815 mil | 2,0 min |
+</div>

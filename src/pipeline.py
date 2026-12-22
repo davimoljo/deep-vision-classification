@@ -30,7 +30,7 @@ from torchvision import datasets, transforms
 # Caminhos
 # ---------------------------------------------------------------------------
 # O split fica SEMPRE dentro do repositório: ele é versionado no git para que
-# todo o grupo treine exatamente com as mesmas 45.000/5.000 imagens.
+# todos os treinos usem exatamente as mesmas 45.000/5.000 imagens.
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data"
 SPLIT_PATH = ROOT / "artifacts" / "split_indices.npz"
@@ -53,7 +53,7 @@ CIFAR_STD = (0.2470, 0.2435, 0.2616)
 SEED = 42
 VAL_SIZE = 5_000
 
-# Hiperparâmetros de treino compartilhados. O enunciado exige que eles fiquem
+# Hiperparâmetros de treino compartilhados. Eles precisam ficar
 # constantes entre configurações comparadas; centralizar aqui evita que um
 # notebook mude o lr "só para testar" e contamine a comparação.
 # Valores fixados antes dos experimentos comparativos: mudar qualquer um
@@ -113,7 +113,7 @@ def build_split(path: Path = SPLIT_PATH) -> tuple[np.ndarray, np.ndarray]:
     """Devolve (train_idx, val_idx) sobre as 50.000 imagens de treino.
 
     Se o arquivo já existe, ele é carregado e nunca regerado: o split tem de
-    ser idêntico em todos os experimentos e em todas as máquinas do grupo.
+    ser idêntico em todos os experimentos e em todas as máquinas.
     Regerar dependeria de versões de sklearn/numpy darem o mesmo resultado,
     e o arquivo versionado elimina essa dúvida.
     """

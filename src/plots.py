@@ -1,7 +1,7 @@
 """Figuras e tabelas a partir dos JSONs em results/.
 
-Tudo aqui lê os resultados salvos, nunca os modelos: assim as figuras do
-relatório podem ser refeitas sem retreinar nada.
+Tudo aqui lê os resultados salvos, nunca os modelos: assim as figuras
+podem ser refeitas sem retreinar nada.
 """
 
 from __future__ import annotations
@@ -14,8 +14,8 @@ from .pipeline import CLASSES, FIGURES_DIR, RESULTS_DIR, load_result
 
 
 def _save(fig, name: str):
-    # PDF é vetorial: o texto e as linhas ficam nítidos em qualquer zoom no
-    # relatório LaTeX, ao contrário de PNG.
+    # PDF é vetorial: o texto e as linhas ficam nítidos em qualquer zoom,
+    # ao contrário de PNG.
     FIGURES_DIR.mkdir(parents=True, exist_ok=True)
     path = FIGURES_DIR / f"{name}.pdf"
     fig.savefig(path, bbox_inches="tight")
@@ -86,7 +86,7 @@ def _confusion(run_name: str) -> np.ndarray:
 
 
 def comparison_table(run_names: list[str], name: str = "comparacao") -> pd.DataFrame:
-    """Tabela comparativa; também exporta results/<name>.tex para o relatório."""
+    """Tabela comparativa; também exporta results/<name>.tex (LaTeX)."""
     rows = []
     for run in run_names:
         r = load_result(run)
